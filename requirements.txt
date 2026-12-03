@@ -1,0 +1,13 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9
+python-dotenv>=1.0
+pypdf>=4.0
+python-docx>=1.1
+chromadb>=0.5
+google-genai>=1.0
+numpy>=1.26
+
+# only needed to run the tests
+pytest>=8.0
+reportlab>=4.0

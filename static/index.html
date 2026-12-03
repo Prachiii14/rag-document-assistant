@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Document Assistant</title>
+<style>
+  :root { --navy: #1f3864; --line: #d9dee8; --bg: #f6f8fb; --muted: #5b6577; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, Segoe UI, Roboto, sans-serif; background: var(--bg); color: #1b2230; }
+  header { background: var(--navy); color: #fff; padding: 16px 24px; font-size: 1.15rem; font-weight: 600; }
+  main { max-width: 880px; margin: 24px auto; padding: 0 16px; display: grid; gap: 20px; }
+  section { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+  h2 { margin: 0 0 12px; font-size: 1rem; color: var(--navy); }
+  button { background: var(--navy); color: #fff; border: 0; border-radius: 6px; padding: 8px 14px; cursor: pointer; font-size: .95rem; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.link { background: none; color: #b42318; padding: 2px 6px; }
+  input[type=text] { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 1rem; }
+  ul { list-style: none; margin: 12px 0 0; padding: 0; }
+  li { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+  .muted { color: var(--muted); font-size: .9rem; }
+  .row { display: flex; gap: 10px; }
+  #answer { white-space: pre-wrap; margin-top: 14px; line-height: 1.5; }
+  .source { border-left: 3px solid var(--navy); background: var(--bg); padding: 8px 12px; margin-top: 10px; border-radius: 4px; }
+  .error { color: #b42318; }
+</style>
+</head>
+<body>
+<header>Document Intelligence &amp; RAG Assistant</header>
+<main>
+  <section>
+    <h2>1. Upload a document</h2>
+    <div class="row">
+      <input type="file" id="file" accept=".pdf,.docx,.txt,.md">
+      <button id="uploadBtn">Upload</button>
+    </div>
+    <p class="muted" id="uploadMsg">PDF, DOCX, TXT or Markdown.</p>
+    <ul id="docs"></ul>
+  </section>
+  <section>
+    <h2>2. Ask a question</h2>
+    <div class="row">
+      <input type="text" id="question" placeholder="Ask something about your documents">
+      <button id="askBtn">Ask</button>
+    </div>
+    <div id="answer"></div>
+    <div id="sources"></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+
+async function api(path, options) {
+  const res = await fetch(path, options);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.detail || res.statusText);
+  return body;
+}
+
+function text(tag, value, className) {
+  const el = document.createElement(tag);
+  el.textContent = value;
+  if (className) el.className = className;
+  return el;
+}
+
+async function loadDocs() {
+  try {
+    const docs = await api("/documents");
+    const list = $("docs");
+    list.replaceChildren();
+    for (const d of docs) {
+      const li = document.createElement("li");
+      li.append(text("span", `${d.filename} (${d.chunks} chunks)`));
+      const del = text("button", "Delete", "link");
+      del.onclick = async () => { await api(`/documents/${d.doc_id}`, { method: "DELETE" }); loadDocs(); };
+      li.append(del);
+      list.append(li);
+    }
+  } catch (e) {
+    $("uploadMsg").textContent = e.message;
+    $("uploadMsg").className = "error";
+  }
+}
+
+$("uploadBtn").onclick = async () => {
+  const file = $("file").files[0];
+  const msg = $("uploadMsg");
+  if (!file) { msg.textContent = "Choose a file first."; return; }
+  const form = new FormData();
+  form.append("file", file);
+  $("uploadBtn").disabled = true;
+  msg.className = "muted";
+  msg.textContent = "Processing...";
+  try {
+    const r = await api("/documents", { method: "POST", body: form });
+    msg.textContent = `Added ${r.filename}: ${r.pages} page(s), ${r.chunks} chunks.`;
+    $("file").value = "";
+    loadDocs();
+  } catch (e) {
+    msg.textContent = e.message;
+    msg.className = "error";
+  } finally {
+    $("uploadBtn").disabled = false;
+  }
+};
+
+async function ask() {
+  const question = $("question").value.trim();
+  if (!question) return;
+  $("askBtn").disabled = true;
+  $("answer").className = "";
+  $("answer").textContent = "Thinking...";
+  $("sources").replaceChildren();
+  try {
+    const r = await api("/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question }),
+    });
+    $("answer").textContent = r.answer;
+    for (const s of r.sources) {
+      const box = document.createElement("div");
+      box.className = "source";
+      box.append(text("strong", `[${s.number}] ${s.filename}, page ${s.page}`));
+      box.append(text("div", s.snippet, "muted"));
+      $("sources").append(box);
+    }
+  } catch (e) {
+    $("answer").textContent = e.message;
+    $("answer").className = "error";
+  } finally {
+    $("askBtn").disabled = false;
+  }
+}
+$("askBtn").onclick = ask;
+$("question").addEventListener("keydown", (e) => { if (e.key === "Enter") ask(); });
+loadDocs();
+</script>
+</body>
+</html>
