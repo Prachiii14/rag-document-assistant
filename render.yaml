@@ -1,0 +1,19 @@
+# Render Blueprint for the RAG Document Assistant: one web service (API + page together).
+# Free plan note: the disk is wiped on every restart and deploy, so uploaded documents and the
+# search index disappear. Upload again after the service wakes up.
+services:
+  - type: web
+    name: rag-document-assistant
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: GEMINI_API_KEY
+        sync: false # set in the Render dashboard, never commit it
+      - key: GEMINI_LLM_MODEL
+        value: gemini-3.5-flash-lite
