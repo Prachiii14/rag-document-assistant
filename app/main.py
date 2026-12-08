@@ -1,6 +1,6 @@
 """FastAPI application: upload documents and ask questions about them."""
+import threading
 import uuid
-from functools import lru_cache
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
@@ -21,18 +21,28 @@ app = FastAPI(title="Document Intelligence & RAG Assistant")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
-@lru_cache(maxsize=1)
+_service: RAGService | None = None
+_service_lock = threading.Lock()
+
+
 def get_service() -> RAGService:
-    config.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    config.CHROMA_DIR.mkdir(parents=True, exist_ok=True)
-    return RAGService(
-        embedder=GeminiEmbedder(config.GEMINI_API_KEY, config.EMBED_MODEL),
-        store=ChromaStore(str(config.CHROMA_DIR)),
-        llm=GeminiLLM(config.GEMINI_API_KEY, config.LLM_MODEL),
-        chunk_size=config.CHUNK_SIZE,
-        chunk_overlap=config.CHUNK_OVERLAP,
-        top_k=config.TOP_K,
-    )
+    """Create the RAGService once. The lock matters: the page fires several requests at the
+    same time on load, and ChromaDB breaks if two threads create its client simultaneously."""
+    global _service
+    if _service is None:
+        with _service_lock:
+            if _service is None:
+                config.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+                config.CHROMA_DIR.mkdir(parents=True, exist_ok=True)
+                _service = RAGService(
+                    embedder=GeminiEmbedder(config.GEMINI_API_KEY, config.EMBED_MODEL),
+                    store=ChromaStore(str(config.CHROMA_DIR)),
+                    llm=GeminiLLM(config.GEMINI_API_KEY, config.LLM_MODEL),
+                    chunk_size=config.CHUNK_SIZE,
+                    chunk_overlap=config.CHUNK_OVERLAP,
+                    top_k=config.TOP_K,
+                )
+    return _service
 
 
 def service() -> RAGService:
