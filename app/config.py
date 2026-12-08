@@ -14,7 +14,7 @@ CHROMA_DIR = DATA_DIR / "chroma"
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 # Model names change over time; override them in .env if these are retired.
 EMBED_MODEL = os.getenv("GEMINI_EMBED_MODEL", "gemini-embedding-001")
-LLM_MODEL = os.getenv("GEMINI_LLM_MODEL", "gemini-2.5-flash")
+LLM_MODEL = os.getenv("GEMINI_LLM_MODEL", "gemini-3.5-flash-lite")
 
 # Chunk size and overlap are counted in words.
 CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "180"))
